@@ -27,6 +27,8 @@ class MainActivity : AppCompatActivity() {
 
         // pantalla siempre encendida y a pantalla completa
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        // 60 Hz: en pantallas de 90/120 Hz ahorra mucha gráfica y batería
+        window.attributes = window.attributes.apply { preferredRefreshRate = 60f }
         WindowCompat.setDecorFitsSystemWindows(window, false)
         WindowInsetsControllerCompat(window, window.decorView).apply {
             hide(WindowInsetsCompat.Type.systemBars())
@@ -83,7 +85,7 @@ class MainActivity : AppCompatActivity() {
         web.saveState(outState)
     }
 
-    override fun onPause() { super.onPause(); web.onPause() }
-    override fun onResume() { super.onResume(); web.onResume(); if (::updater.isInitialized) updater.onResume() }
-    override fun onDestroy() { web.destroy(); super.onDestroy() }
+    override fun onPause() { super.onPause(); web.onPause(); web.pauseTimers() }
+    override fun onResume() { super.onResume(); web.resumeTimers(); web.onResume(); if (::updater.isInitialized) updater.onResume() }
+    override fun onDestroy() { web.resumeTimers(); web.destroy(); super.onDestroy() }
 }
