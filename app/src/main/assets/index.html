@@ -94,6 +94,15 @@ input[type=text]{flex:1;background:#0b0d12;color:#ffd84a;border:1px solid #3a3f4
  <div class="cfgBox">
   <h1 style="display:flex;justify-content:space-between;align-items:center">⚙ CONFIGURACIÓN <button id="cfgClose" style="flex:none;padding:6px 10px">✕</button></h1>
   <div class="sec">
+   <h2>ACTUALIZAR <span class="led" id="updVer" style="min-width:0">—</span></h2>
+   <div class="cfgRow"><span>Buscar al abrir</span><button class="cfgT" data-k="auto">ON</button></div>
+   <div class="row"><button id="updCheck" style="flex:1">BUSCAR ACTUALIZACIÓN</button></div>
+   <div class="small" id="updMsg">Repositorio: makobita/GESTSIM</div>
+   <div class="bar" id="updBarW" style="display:none;height:12px;margin-top:6px"><i id="updBar" style="width:0%"></i></div>
+   <div class="row"><button id="updGo" class="on" style="flex:1;display:none">DESCARGAR E INSTALAR</button></div>
+   <div class="row"><button id="updPage" style="flex:1;display:none">ABRIR DESCARGA EN EL NAVEGADOR</button></div>
+  </div>
+  <div class="sec">
    <h2>OTRAS ATRACCIONES</h2>
    <div class="cfgRow"><span>Noria</span><button class="cfgT" data-k="r0">ON</button></div>
    <div class="cfgRow"><span>Barco vikingo</span><button class="cfgT" data-k="r1">ON</button></div>
@@ -110,14 +119,6 @@ input[type=text]{flex:1;background:#0b0d12;color:#ffd84a;border:1px solid #3a3f4
    <div class="cfgRow"><span>Ahorro de batería (30 FPS)</span><button class="cfgT" data-k="eco">ON</button></div>
    <div class="cfgRow"><span>Mostrar FPS</span><button class="cfgT" data-k="fps">ON</button></div>
    <div class="small">Bajo rendimiento: sin sombras ni reflejos, menos resolución y humo. Al cambiarlo se recarga.</div>
-  </div>
-  <div class="sec">
-   <h2>ACTUALIZAR <span class="led" id="updVer" style="min-width:0">—</span></h2>
-   <div class="cfgRow"><span>Buscar al abrir</span><button class="cfgT" data-k="auto">ON</button></div>
-   <div class="row"><button id="updCheck" style="flex:1">BUSCAR ACTUALIZACIÓN</button></div>
-   <div class="small" id="updMsg">Repositorio: makobita/GESTSIM</div>
-   <div class="bar" id="updBarW" style="display:none;height:12px;margin-top:6px"><i id="updBar" style="width:0%"></i></div>
-   <div class="row"><button id="updGo" class="on" style="flex:1;display:none">DESCARGAR E INSTALAR</button></div>
   </div>
  </div>
 </div>
@@ -1477,10 +1478,10 @@ applyCfg();
 const GH_REPO='makobita/GESTSIM';const NATIVE=window.GestSim||null;let webApk=null;
 $('updVer').textContent=NATIVE?('v'+NATIVE.getVersion()):'web';
 function updUI(o,silent){const m=$('updMsg');$('updBarW').style.display=o.state==='progress'?'block':'none';
- $('updGo').style.display=(o.state==='available')?'block':'none';$('updCheck').disabled=(o.state==='checking'||o.state==='progress');
+ $('updGo').style.display=(o.state==='available')?'block':'none';$('updPage').style.display=(o.state==='available'||o.state==='error')?'block':'none';$('updCheck').disabled=(o.state==='checking'||o.state==='progress');
  switch(o.state){
   case 'checking':m.textContent='Buscando en GitHub…';break;
-  case 'none':m.textContent=o.msg||('Tienes la última versión'+(o.version?' ('+o.version+')':'')+'.');break;
+  case 'none':m.textContent=o.msg||('Tienes la última versión'+(o.version?': instalada '+o.version+', en GitHub '+(o.latest||o.version):'')+' (mirado a las '+new Date().toLocaleTimeString('es-ES',{hour:'2-digit',minute:'2-digit'})+').');break;
   case 'available':m.textContent='¡Nueva versión '+o.version+'!'+(o.notes?' — '+o.notes:'');
    if(silent||$('cfgModal').style.display==='none'){$('cfgBtn').classList.add('dot');msg('Hay una actualización nueva ('+o.version+'). Pulsa ⚙ para instalarla.','warn');}break;
   case 'progress':m.textContent='Descargando… '+Math.round(o.pct||0)+'%';$('updBar').style.width=(o.pct||0)+'%';break;
@@ -1489,7 +1490,8 @@ function updUI(o,silent){const m=$('updMsg');$('updBarW').style.display=o.state=
   case 'error':m.textContent='Error: '+(o.msg||'no se pudo conectar');break;}}
 let updSilent=false;
 window.gsUpdate=o=>updUI(o,updSilent);
-async function checkUpd(silent){updSilent=!!silent;
+let updLast=0;
+async function checkUpd(silent){updSilent=!!silent;updLast=Date.now();
  if(NATIVE){updUI({state:'checking'});NATIVE.checkUpdate();return;}
  updUI({state:'checking'});
  try{const r=await fetch('https://api.github.com/repos/'+GH_REPO+'/releases/latest',{headers:{Accept:'application/vnd.github+json'}});
@@ -1501,6 +1503,9 @@ $('updCheck').onclick=()=>checkUpd(false);
 $('updGo').onclick=()=>{if(NATIVE)NATIVE.downloadUpdate();else if(webApk)window.open(webApk,'_blank');};
 if(!NATIVE)$('updGo').textContent='DESCARGAR APK';
 if(NATIVE&&CFG.auto)setTimeout(()=>checkUpd(true),2500);
+$('updPage').onclick=()=>{if(NATIVE)NATIVE.openReleases();else window.open('https://github.com/'+GH_REPO+'/releases/latest','_blank');};
+// al volver a la app (no sólo al arrancarla de cero) también busca, como mucho cada 5 minutos
+document.addEventListener('visibilitychange',()=>{if(NATIVE&&CFG.auto&&!document.hidden&&Date.now()-updLast>3e5&&!$('updCheck').disabled)setTimeout(()=>checkUpd(true),1500);});
 
 /* ================= HUMO ================= */
 const SMK=(()=>{const N=LOWP?260:3000,Q=LOWP?0.22:1;   // menos bocanadas, más densas

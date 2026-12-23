@@ -43,37 +43,50 @@ class Updater(private val act: AppCompatActivity, private val web: WebView) {
     @JavascriptInterface fun getVersion(): String = BuildConfig.VERSION_NAME
     @JavascriptInterface fun getVersionCode(): Int = BuildConfig.VERSION_CODE
 
+    /** número final de una etiqueta: v1.0.4 -> 4 */
+    private fun buildOf(tag: String) = Regex("(\\d+)\\s*$").find(tag)?.groupValues?.get(1)?.toIntOrNull() ?: 0
+
+    private fun connect(u: String) = (URL(u).openConnection() as HttpURLConnection).apply {
+        instanceFollowRedirects = false
+        useCaches = false
+        setRequestProperty("User-Agent", "GESTSIM-Android")
+        setRequestProperty("Cache-Control", "no-cache")
+        connectTimeout = 15000; readTimeout = 15000
+    }
+
+    /**
+     * Última versión publicada. Primero por la página normal de GitHub (releases/latest redirige a
+     * .../releases/tag/v1.0.N y no tiene límite de consultas); si falla, por la API (60 por hora y conexión).
+     */
+    private fun latestTag(): String {
+        var why = ""
+        try {
+            val c = connect(PAGE)
+            val code = c.responseCode
+            val tag = c.getHeaderField("Location")?.substringAfter("/releases/tag/", "")?.substringBefore('?') ?: ""
+            c.disconnect()
+            if (buildOf(tag) > 0) return tag
+            why = "web $code"
+        } catch (e: Exception) { why = "web: ${e.message}" }
+        val c = connect(API).apply { setRequestProperty("Accept", "application/vnd.github+json") }
+        if (c.responseCode !in 200..299) throw Exception("GitHub no responde ($why, api ${c.responseCode})")
+        val tag = JSONObject(c.inputStream.bufferedReader().use { it.readText() }).optString("tag_name")
+        if (buildOf(tag) == 0) throw Exception("versión no reconocida: $tag")
+        return tag
+    }
+
     @JavascriptInterface
     fun checkUpdate() {
         if (busy) return
         busy = true
         thread {
             try {
-                val c = (URL(API).openConnection() as HttpURLConnection).apply {
-                    setRequestProperty("Accept", "application/vnd.github+json")
-                    setRequestProperty("User-Agent", "GESTSIM-Android")
-                    connectTimeout = 15000; readTimeout = 15000
-                }
-                when (c.responseCode) {
-                    404 -> { send("none", mapOf("msg" to "Aún no hay versiones publicadas en GitHub.")); return@thread }
-                    in 200..299 -> {}
-                    else -> { send("error", mapOf("msg" to "GitHub respondió ${c.responseCode}")); return@thread }
-                }
-                val j = JSONObject(c.inputStream.bufferedReader().use { it.readText() })
-                val tag = j.optString("tag_name")
-                val num = Regex("(\\d+)\\s*$").find(tag)?.groupValues?.get(1)?.toIntOrNull() ?: 0
-                val assets = j.optJSONArray("assets")
-                var url: String? = null
-                if (assets != null) for (i in 0 until assets.length()) {
-                    val a = assets.getJSONObject(i)
-                    if (a.optString("name").endsWith(".apk", true)) { url = a.optString("browser_download_url"); break }
-                }
-                val notes = j.optString("body").lineSequence().firstOrNull { it.isNotBlank() }?.take(140) ?: ""
-                if (num > BuildConfig.VERSION_CODE && url != null) {
-                    apkUrl = url
-                    send("available", mapOf("version" to tag, "notes" to notes))
+                val tag = latestTag()
+                if (buildOf(tag) > BuildConfig.VERSION_CODE) {
+                    apkUrl = "https://github.com/$REPO/releases/download/$tag/GESTSIM.apk"
+                    send("available", mapOf("version" to tag))
                 } else {
-                    send("none", mapOf("version" to "v" + BuildConfig.VERSION_NAME))
+                    send("none", mapOf("version" to "v" + BuildConfig.VERSION_NAME, "latest" to tag))
                 }
             } catch (e: Exception) {
                 send("error", mapOf("msg" to (e.message ?: "sin conexión")))

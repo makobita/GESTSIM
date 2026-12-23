@@ -51,7 +51,8 @@ jobs:
           [ -z "$KEY_ALIAS" ] && unset KEY_ALIAS
           [ -z "$KEY_PASSWORD" ] && unset KEY_PASSWORD
           chmod +x gradlew
-          ./gradlew --no-daemon assembleRelease
+          # si el servidor de librerías falla un momento, se reintenta
+          for i in 1 2 3; do ./gradlew --no-daemon assembleRelease && break; [ $i = 3 ] && exit 1; sleep 60; done
           cp app/build/outputs/apk/release/app-release.apk GESTSIM.apk
 
       - name: Guardar APK en la ejecución
